@@ -1,0 +1,26 @@
+{
+  "name": "nego_table",
+  "version": "1.0.0",
+  "description": "개인방송용 협상 테이블",
+  "author": "nego",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.nego.table",
+    "productName": "nego_table",
+    "directories": { "output": "dist" },
+    "files": ["main.js", "preload.js", "renderer/**/*"],
+    "extraResources": [{ "from": "data", "to": "default-data" }],
+    "win": {
+      "target": [{ "target": "portable", "arch": ["x64"] }]
+    },
+    "portable": { "artifactName": "nego_table.exe" }
+  }
+}

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'" />
+  <title>nego_table</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 캡처되는 영역 -->
+  <main id="board" class="board">
+    <div class="bar" data-side="top">
+      <input class="name" id="topName" type="text" spellcheck="false" />
+      <button class="bar-btn add" data-side="top" aria-label="항목 추가">+</button>
+      <button class="bar-btn check" data-side="top" aria-label="확인">✓</button>
+    </div>
+
+    <section class="items" id="items-top"></section>
+    <hr class="divider" />
+    <section class="items" id="items-bottom"></section>
+
+    <div class="bar" data-side="bottom">
+      <input class="name" id="bottomName" type="text" spellcheck="false" />
+      <button class="bar-btn add" data-side="bottom" aria-label="항목 추가">+</button>
+      <button class="bar-btn check" data-side="bottom" aria-label="확인">✓</button>
+    </div>
+  </main>
+
+  <!-- 항목 선택 팝업 -->
+  <div class="modal" id="pickerModal" hidden>
+    <div class="modal-box picker">
+      <div class="modal-head">
+        <span>항목 선택</span>
+        <button class="close" data-close aria-label="닫기">×</button>
+      </div>
+      <div id="accordion" class="accordion"></div>
+    </div>
+  </div>
+
+  <!-- 항목 변경 팝업 (메뉴 > 항목 변경) -->
+  <div class="modal" id="editorModal" hidden>
+    <div class="modal-box editor">
+      <div class="modal-head">
+        <span>항목 변경</span>
+        <button class="close" data-close aria-label="닫기">×</button>
+      </div>
+      <div class="editor-body">
+        <aside class="cat-pane">
+          <div id="catList" class="cat-list"></div>
+          <button id="catAdd" class="small-btn">+ 카테고리 추가</button>
+        </aside>
+        <section class="item-pane">
+          <div class="cat-name-row">
+            <input id="catName" type="text" placeholder="카테고리 이름" spellcheck="false" />
+            <button id="catDelete" class="small-btn danger">카테고리 삭제</button>
+          </div>
+          <div id="itemList" class="item-list"></div>
+          <button id="itemAdd" class="small-btn">+ 항목 추가</button>
+        </section>
+      </div>
+      <div class="editor-foot">
+        <button id="editCancel" class="btn">취소</button>
+        <button id="editSave" class="btn primary">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 확정 팝업 -->
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-box confirm">
+      <p>협상을 확정할까요?<br /><small id="confirmFile"></small></p>
+      <div class="confirm-actions">
+        <button id="confirmNo" class="btn">취소</button>
+        <button id="confirmYes" class="btn primary">확정</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
