@@ -10,7 +10,9 @@ const bridge = window.api || {
   }),
   saveData: async () => ({ ok: true }),
   saveCapture: async (rect, name) => ({ file: `(미리보기) ${name}.png` }),
+  loadImages: async () => ({ cancel: null, confirm: null, background: null }),
   onEditItems: () => {},
+  onReloadImages: () => {},
   onToast: () => {},
 };
 
@@ -19,6 +21,7 @@ const state = {
   items: { top: [], bottom: [] }, // [{ label, count }]
   checks: { top: false, bottom: false },
   pickerSide: null,               // 팝업을 연 쪽 ('top' | 'bottom')
+  lastChecked: null,              // 마지막으로 체크를 켠 쪽 (확정 취소 시 이 쪽을 해제)
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -28,6 +31,7 @@ const bottomName = $('#bottomName');
 // ---------- 초기화 ----------
 async function init() {
   const { config, locked } = await bridge.loadData();
+  applyTheme(config.theme || {});
   topName.placeholder = config.topPlaceholder || 'OOO';
   topName.value = config.topName || '';
   bottomName.value = config.bottomName || '';
@@ -42,18 +46,26 @@ async function init() {
     btn.addEventListener('click', () => openPicker(btn.dataset.side)));
   document.querySelectorAll('.bar-btn.check').forEach((btn) =>
     btn.addEventListener('click', () => toggleCheck(btn.dataset.side)));
+  document.querySelectorAll('.clear-btn').forEach((btn) =>
+    btn.addEventListener('click', () => clearSide(btn)));
 
   $('#pickerModal').addEventListener('click', (e) => {
     if (e.target.id === 'pickerModal' || e.target.closest('[data-close]')) closePicker();
   });
-  $('#confirmNo').addEventListener('click', closeConfirm);
+  $('#confirmNo').addEventListener('click', cancelConfirm);
   $('#confirmYes').addEventListener('click', confirmAndSave);
   initEditor();
   bridge.onEditItems(openEditor);
   bridge.onToast(toast);
+  bridge.onReloadImages(async () => {
+    applyTheme((await bridge.loadData()).config.theme || {});
+    await applyImages();
+    toast('이미지와 테마를 다시 불러왔어요');
+  });
+  await applyImages();
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closePicker(); closeConfirm(); closeEditor(); }
+    if (e.key === 'Escape') { closePicker(); cancelConfirm(); closeEditor(); }
   });
 
   render();
@@ -76,7 +88,18 @@ function changeCount(side, index, delta) {
   render();
 }
 
+// ---------- 전체 삭제 ----------
+// 누르면 그 칸의 항목을 바로 모두 지움
+function clearSide(btn) {
+  state.items[btn.dataset.side] = [];
+  render();
+}
+
 function render() {
+  document.querySelectorAll('.clear-btn').forEach((btn) => {
+    btn.hidden = state.items[btn.dataset.side].length === 0;
+  });
+
   ['top', 'bottom'].forEach((side) => {
     const box = document.getElementById(`items-${side}`);
     box.innerHTML = '';
@@ -112,6 +135,9 @@ function render() {
 
   document.querySelectorAll('.bar-btn.check').forEach((btn) =>
     btn.classList.toggle('on', state.checks[btn.dataset.side]));
+
+  // 확정 팝업이 떠 있는데 체크가 풀리면 닫기
+  if (!$('#confirmModal').hidden && !(state.checks.top && state.checks.bottom)) closeConfirm();
 }
 
 // ---------- 항목 선택 팝업 (아코디언) ----------
@@ -207,7 +233,7 @@ function initEditor() {
 
 async function openEditor() {
   closePicker();
-  closeConfirm();
+  cancelConfirm();
   const { categories } = await bridge.loadData();
   editor.draft = categories.map((c) => ({ label: c.label, file: c.file, items: [...c.items] }));
   editor.selected = 0;
@@ -292,9 +318,98 @@ async function saveEditor() {
   }
 }
 
+// ---------- 꾸미기 ----------
+// config.json 의 theme: { panelOpacity: 0~1 (표 불투명도), blur: 배경 흐림(px) }
+function applyTheme(theme) {
+  const root = document.documentElement.style;
+  const op = Number(theme.panelOpacity);
+  if (Number.isFinite(op)) root.setProperty('--panel-opacity', Math.min(1, Math.max(0.15, op)));
+  const blur = Number(theme.blur);
+  if (Number.isFinite(blur)) root.setProperty('--blur', `${Math.min(30, Math.max(0, blur))}px`);
+}
+
+// 꾸미기 이미지 (data/img)
+// 때려쳐.gif → [취소] 버튼 안, 초우마이.gif → [확정] 버튼 안, background.* → 배경.
+// gif 는 평소엔 첫 장면으로 멈춰 있다가, 버튼에 마우스를 올리면 처음부터 움직인다.
+// 파일이 없으면 그 자리는 숨김.
+async function applyImages() {
+  const imgs = await bridge.loadImages();
+
+  // [GIF 버튼] 확정 팝업 버튼 안 이모티콘 (지금은 꺼져 있음)
+  // 켜는 법: data/img 에 때려쳐.gif, 초우마이.gif 를 넣고
+  //          아래 4줄 주석을 풀고, renderer/index.html 의 [GIF 버튼] <img> 두 줄 주석도 같이 풀기
+  // 파일 이름을 바꾸고 싶으면 main.js 의 IMAGES 에서 바꾸면 됨
+  // await Promise.all([
+  //   setupButtonGif('#confirmNo', '#gifCancel', imgs.cancel),     // 취소 버튼 ← 때려쳐.gif
+  //   setupButtonGif('#confirmYes', '#gifConfirm', imgs.confirm),  // 확정 버튼 ← 초우마이.gif
+  // ]);
+
+  document.body.style.backgroundImage = imgs.background ? `url("${imgs.background}")` : '';
+  document.body.classList.toggle('has-bg', Boolean(imgs.background));
+}
+
+const gifState = new Map(); // 버튼 selector -> { still, blob, url }
+
+async function setupButtonGif(btnSel, imgSel, dataUrl) {
+  const btn = $(btnSel);
+  const img = $(imgSel);
+  const prev = gifState.get(btnSel);
+  if (prev && prev.url) URL.revokeObjectURL(prev.url);
+
+  if (!dataUrl) {
+    gifState.delete(btnSel);
+    img.removeAttribute('src');
+    img.hidden = true;
+    return;
+  }
+
+  // 첫 장면을 정지 이미지로 만들기
+  const still = await new Promise((resolve) => {
+    const probe = new Image();
+    probe.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = probe.naturalWidth;
+      c.height = probe.naturalHeight;
+      c.getContext('2d').drawImage(probe, 0, 0);
+      resolve(c.toDataURL('image/png'));
+    };
+    probe.onerror = () => resolve(dataUrl);
+    probe.src = dataUrl;
+  });
+  const blob = await (await fetch(dataUrl)).blob();
+  const st = { still, blob, url: null };
+  gifState.set(btnSel, st);
+  img.src = still;
+  img.hidden = false;
+
+  if (!btn.dataset.gifBound) {
+    btn.dataset.gifBound = '1';
+    const play = () => {
+      const cur = gifState.get(btnSel);
+      if (!cur) return;
+      if (cur.url) URL.revokeObjectURL(cur.url);
+      cur.url = URL.createObjectURL(cur.blob); // 새 주소라서 항상 첫 장면부터 재생
+      img.src = cur.url;
+      btn.classList.add('playing');
+    };
+    const stop = () => {
+      const cur = gifState.get(btnSel);
+      if (!cur) return;
+      img.src = cur.still;
+      if (cur.url) { URL.revokeObjectURL(cur.url); cur.url = null; }
+      btn.classList.remove('playing');
+    };
+    btn.addEventListener('mouseenter', play);
+    btn.addEventListener('focus', play);
+    btn.addEventListener('mouseleave', stop);
+    btn.addEventListener('blur', stop);
+  }
+}
+
 // ---------- 체크 & 확정 ----------
 function toggleCheck(side) {
   state.checks[side] = !state.checks[side];
+  if (state.checks[side]) state.lastChecked = side;
   render();
   if (state.checks.top && state.checks.bottom) openConfirm();
 }
@@ -305,12 +420,24 @@ function openConfirm() {
   $('#confirmModal').hidden = false;
 }
 
+// 확정 팝업에서 [취소] (또는 Esc): 마지막에 누른 체크를 다시 해제
+function cancelConfirm() {
+  if ($('#confirmModal').hidden) return;
+  closeConfirm();
+  const side = state.lastChecked;
+  if (side && state.checks[side]) {
+    state.checks[side] = false;
+    render();
+  }
+}
+
 function closeConfirm() {
   $('#confirmModal').hidden = true;
 }
 
 async function confirmAndSave() {
   closeConfirm();
+  document.body.classList.add('capturing'); // 전체 삭제 버튼 등 저장 이미지에 안 나올 것 숨김
   // 팝업이 화면에서 사라진 뒤에 캡처되도록 두 프레임 기다림
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
@@ -322,6 +449,8 @@ async function confirmAndSave() {
   } catch (err) {
     console.error(err);
     toast('저장 실패: ' + err.message);
+  } finally {
+    document.body.classList.remove('capturing');
   }
 }
 

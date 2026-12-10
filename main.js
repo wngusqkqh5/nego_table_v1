@@ -1,9 +1,10 @@
-// 메인 프로세스: 창 생성, 데이터 파일 읽기, 이미지 저장 담당
+// 메인 프로세스: 창 생성, 메뉴, 데이터 파일 읽기/쓰기, 이미지 저장 (혼자 쓰는 버전 v1)
 const { app, BrowserWindow, ipcMain, shell, Menu, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
 const ROOT = __dirname; // 앱 코드 위치 (exe 안에서는 읽기 전용)
+const ICON_FILE = path.join(ROOT, 'data', 'img', '모람님.png');
 
 // 데이터/캡처 폴더 위치
 // - npm start 로 실행: 프로젝트 폴더
@@ -12,21 +13,24 @@ const BASE_DIR = app.isPackaged
   ? (process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(process.execPath))
   : ROOT;
 const DATA_DIR = path.join(BASE_DIR, 'data');
+const IMG_DIR = path.join(DATA_DIR, 'img');
 const DEFAULT_DATA_DIR = app.isPackaged
   ? path.join(process.resourcesPath, 'default-data')
   : DATA_DIR;
+const DEFAULT_SAVE_DIR = 'captures';
 
-// exe 첫 실행 때 data 폴더가 없으면 기본 파일을 복사해 둔다.
-// 이미 있는 파일은 건드리지 않음.
-function ensureDataDir() {
-  if (DEFAULT_DATA_DIR === DATA_DIR) return;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  for (const file of fs.readdirSync(DEFAULT_DATA_DIR)) {
-    const target = path.join(DATA_DIR, file);
-    if (!fs.existsSync(target)) fs.copyFileSync(path.join(DEFAULT_DATA_DIR, file), target);
-  }
-}
+// 화면에서 쓰는 이미지 (data/img 안)
+// [GIF 버튼] 확정 팝업 버튼 안 이모티콘 파일 이름. 다른 파일을 쓰려면 여기 이름만 바꾸면 됨
+// (버튼에 표시하는 코드는 renderer/app.js, renderer/index.html 의 [GIF 버튼] 부분에서 켜고 끔)
+const IMAGES = {
+  cancel: '때려쳐.gif',   // [취소] 버튼
+  confirm: '초우마이.gif', // [확정] 버튼
+};
+const BACKGROUND_FILES = ['background.png', 'background.jpg', 'background.jpeg', 'background.webp', 'background.gif'];
 
+let win = null;
+
+// ---------- 데이터 파일 ----------
 function readJson(file, fallback) {
   try {
     return JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8'));
@@ -36,6 +40,43 @@ function readJson(file, fallback) {
   }
 }
 
+function writeJson(file, data) {
+  fs.writeFileSync(path.join(DATA_DIR, file), JSON.stringify(data, null, 2) + '\n', 'utf8');
+}
+
+const readConfig = () => readJson('config.json', {});
+const setConfig = (patch) => writeJson('config.json', { ...readConfig(), ...patch });
+
+// exe 첫 실행 때 data 폴더(img 포함)를 기본 파일로 채운다. 이미 있는 파일은 건드리지 않음.
+function ensureDataDir() {
+  if (DEFAULT_DATA_DIR === DATA_DIR) return;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.cpSync(DEFAULT_DATA_DIR, DATA_DIR, { recursive: true, force: false, errorOnExist: false });
+
+  // 예전 config.json 에 새 설정 항목이 없으면 추가
+  try {
+    const defaults = JSON.parse(fs.readFileSync(path.join(DEFAULT_DATA_DIR, 'config.json'), 'utf8'));
+    const current = readConfig();
+    const missing = Object.keys(defaults).filter((k) => !(k in current));
+    if (missing.length) {
+      missing.forEach((k) => { current[k] = defaults[k]; });
+      writeJson('config.json', current);
+    }
+  } catch (err) {
+    console.error('[data] config.json 업데이트 실패:', err.message);
+  }
+}
+
+// data/img 안의 이미지를 화면에 넘길 수 있게 data URL 로 읽기 (없으면 null)
+const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
+function imageDataUrl(file) {
+  const full = path.join(IMG_DIR, file);
+  const mime = MIME[path.extname(file).toLowerCase()];
+  if (!mime || !fs.existsSync(full)) return null;
+  return `data:${mime};base64,${fs.readFileSync(full).toString('base64')}`;
+}
+
+// ---------- 저장 ----------
 function todayString() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
@@ -59,17 +100,10 @@ function uniquePath(dir, base) {
   return file;
 }
 
-function writeJson(file, data) {
-  fs.writeFileSync(path.join(DATA_DIR, file), JSON.stringify(data, null, 2) + '\n', 'utf8');
-}
-
-const DEFAULT_SAVE_DIR = 'captures';
-
 // 저장 폴더: config.json 의 saveDir (절대경로 또는 exe 기준 상대경로)
 // 지정한 폴더를 쓸 수 없으면(드라이브 분리 등) 기본 captures 폴더로 대체
 function captureDir() {
-  const config = readJson('config.json', {});
-  const dir = path.resolve(BASE_DIR, config.saveDir || DEFAULT_SAVE_DIR);
+  const dir = path.resolve(BASE_DIR, readConfig().saveDir || DEFAULT_SAVE_DIR);
   try {
     fs.mkdirSync(dir, { recursive: true });
     return dir;
@@ -81,40 +115,43 @@ function captureDir() {
   }
 }
 
-function setSaveDir(dir) {
-  const config = readJson('config.json', {});
-  config.saveDir = dir;
-  writeJson('config.json', config);
-}
+const toast = (msg) => win && win.webContents.send('app:toast', msg);
 
-async function chooseSaveDir(win) {
+async function chooseSaveDir() {
   const result = await dialog.showOpenDialog(win, {
     title: '저장 폴더 선택',
     defaultPath: captureDir(),
     properties: ['openDirectory', 'createDirectory'],
   });
   if (result.canceled || !result.filePaths.length) return;
-  setSaveDir(result.filePaths[0]);
-  win.webContents.send('app:toast', `저장 폴더: ${result.filePaths[0]}`);
+  setConfig({ saveDir: result.filePaths[0] });
+  toast(`저장 폴더: ${result.filePaths[0]}`);
 }
 
-// 상단 메뉴바
-function buildMenu(win) {
+// ---------- 창 / 메뉴 ----------
+function buildMenu() {
   const template = [
     { label: '항목 변경', click: () => win.webContents.send('menu:editItems') },
     {
       label: '저장 폴더',
       submenu: [
-        { label: '저장 폴더 설정...', click: () => chooseSaveDir(win) },
+        { label: '저장 폴더 설정...', click: chooseSaveDir },
         { label: '저장 폴더 열기', click: () => shell.openPath(captureDir()) },
         { type: 'separator' },
         {
           label: '기본 폴더로 되돌리기',
           click: () => {
-            setSaveDir(DEFAULT_SAVE_DIR);
-            win.webContents.send('app:toast', `저장 폴더: ${captureDir()}`);
+            setConfig({ saveDir: DEFAULT_SAVE_DIR });
+            toast(`저장 폴더: ${captureDir()}`);
           },
         },
+      ],
+    },
+    {
+      label: '꾸미기',
+      submenu: [
+        { label: '이미지 폴더 열기 (data/img)', click: () => { fs.mkdirSync(IMG_DIR, { recursive: true }); shell.openPath(IMG_DIR); } },
+        { label: '이미지·테마 다시 불러오기', click: () => win.webContents.send('app:reloadImages') },
       ],
     },
   ];
@@ -125,28 +162,32 @@ function buildMenu(win) {
 }
 
 function createWindow() {
-  const win = new BrowserWindow({
+  win = new BrowserWindow({
     width: 1000,
     height: 740,
     useContentSize: true,  // 메뉴바를 뺀 화면 크기 기준
     resizable: false,      // 창 크기 고정
     maximizable: false,
     title: 'nego_table',
-    backgroundColor: '#ffffff',
+    backgroundColor: '#efe2cc',
+    icon: fs.existsSync(ICON_FILE) ? ICON_FILE : undefined,
     webPreferences: {
       preload: path.join(ROOT, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
-  buildMenu(win);
+  buildMenu();
+  // 창이 다른 페이지로 넘어가거나 새 창을 여는 것 차단
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.loadFile(path.join(ROOT, 'renderer', 'index.html'));
 }
 
+// ---------- IPC ----------
 // 설정 + 메뉴(아코디언) 데이터. 팝업을 열 때마다 다시 읽으므로
 // judge.json / loa.json 을 고치면 재시작 없이 반영된다.
 ipcMain.handle('data:load', () => {
-  const config = readJson('config.json', {});
   const menu = readJson('menu.json', []);
   const categories = menu.map((cat) => ({
     label: cat.label,
@@ -154,7 +195,17 @@ ipcMain.handle('data:load', () => {
     items: readJson(cat.file, []),
   }));
   // exe 로 실행하면 아래쪽 이름은 고정(수정 불가)
-  return { config, categories, locked: app.isPackaged };
+  return { config: readConfig(), categories, locked: app.isPackaged };
+});
+
+// 꾸미기 이미지: 취소/확정 옆 gif, 배경 (없는 건 null)
+ipcMain.handle('images:load', () => {
+  const background = BACKGROUND_FILES.map(imageDataUrl).find(Boolean) || null;
+  return {
+    cancel: imageDataUrl(IMAGES.cancel),
+    confirm: imageDataUrl(IMAGES.confirm),
+    background,
+  };
 });
 
 // 항목 변경 창에서 저장: menu.json + 카테고리별 파일을 다시 씀
@@ -181,14 +232,12 @@ ipcMain.handle('data:save', (event, categories) => {
 
 // 렌더러가 넘겨준 영역(rect)을 캡처해 PNG로 저장
 ipcMain.handle('capture:save', async (event, { rect, name }) => {
-  const win = BrowserWindow.fromWebContents(event.sender);
   const image = await win.webContents.capturePage({
     x: Math.floor(rect.x),
     y: Math.floor(rect.y),
     width: Math.ceil(rect.width),
     height: Math.ceil(rect.height),
   });
-
   const file = uniquePath(captureDir(), `${sanitize(name)}_${todayString()}`);
   fs.writeFileSync(file, image.toPNG());
   return { file };

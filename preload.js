@@ -3,8 +3,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
   loadData: () => ipcRenderer.invoke('data:load'),
+  loadImages: () => ipcRenderer.invoke('images:load'),
   saveData: (categories) => ipcRenderer.invoke('data:save', categories),
   saveCapture: (rect, name) => ipcRenderer.invoke('capture:save', { rect, name }),
   onEditItems: (callback) => ipcRenderer.on('menu:editItems', () => callback()),
+  onReloadImages: (callback) => ipcRenderer.on('app:reloadImages', () => callback()),
   onToast: (callback) => ipcRenderer.on('app:toast', (_e, msg) => callback(msg)),
 });

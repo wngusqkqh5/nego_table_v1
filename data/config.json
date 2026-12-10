@@ -2,5 +2,9 @@
   "topName": "",
   "topPlaceholder": "OOO",
   "bottomName": "이게모람",
-  "saveDir": "captures"
+  "saveDir": "captures",
+  "theme": {
+    "panelOpacity": 0.74,
+    "blur": 6
+  }
 }

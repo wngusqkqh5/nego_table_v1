@@ -5,13 +5,13 @@
 
 ## ⬇ 다운로드
 
-### [nego_table.exe 받기 (v1)](../../releases/download/v1.0.0/nego_table.exe)
+### [nego_table.exe 받기 (v1)](../../releases/latest/download/nego_table.exe)
 
 설치 없이 더블클릭으로 실행 · Windows 10/11 64비트 · [전체 버전 목록](../../releases)
 
 > 처음 실행할 때 "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행** 을 누르세요.
 > exe 를 폴더 하나에 넣고 실행하면 그 옆에 `data/`(설정·항목) 와 `captures/`(저장 이미지) 폴더가 생깁니다.
-> 시청자가 직접 참여하는 버전은 [v2](../../releases/tag/v2.0.0) 를 받으세요.
+> 시청자가 직접 참여하는 버전은 [nego_table_v2](https://github.com/계정명/nego_table_v2) 를 받으세요.
 
 ## 사용법
 1. 위쪽 이름 칸(OOO)에 상대 이름을 직접 입력
@@ -20,8 +20,10 @@
 3. 개수 조절
    - 1개일 때: 왼쪽 **×** = 삭제, 오른쪽 **+** = 추가
    - 2개 이상일 때: 왼쪽 **−** = 하나 빼기
-4. 양쪽 **✓** 를 눌러 초록색으로 (다시 누르면 검은색)
+   - 칸 오른쪽 위 **전체 삭제**: 누르면 그 칸의 항목을 바로 모두 지움 (저장 이미지에는 안 나옴)
+4. 양쪽 **✓** 를 눌러 초록색으로 (다시 누르면 갈색)
 5. 두 체크가 모두 초록이면 확정 팝업 → **확정** 을 누르면 이미지 저장
+   - **취소**(또는 Esc)를 누르면 마지막에 누른 체크만 다시 해제
    - 파일 이름: `위쪽이름_YYYY-MM-DD.png` (같은 이름이 있으면 `_2`, `_3` 이 붙음)
 
 ## 특징
@@ -35,6 +37,26 @@
 - **저장 폴더**: 저장 폴더 설정 / 열기 / 기본 폴더로 되돌리기
   - 지정한 폴더를 쓸 수 없으면(USB 분리 등) 기본 `captures` 폴더에 저장
 
+## 꾸미기
+메뉴 [꾸미기 > 이미지 폴더 열기] 로 `data/img` 폴더를 열고 아래 이름으로 넣으면 됩니다. (없으면 그 자리는 비워둠)
+
+| 파일 이름 | 위치 |
+|---|---|
+| `때려쳐.gif` | 협상 확정 팝업의 [취소] 버튼 안 (마우스를 올리면 움직임) ※ |
+| `초우마이.gif` | 협상 확정 팝업의 [확정] 버튼 안 (마우스를 올리면 움직임) ※ |
+
+※ 버튼 gif 는 코드에서 꺼져 있습니다. `renderer/index.html`, `renderer/app.js` 에서 `[GIF 버튼]` 으로 표시된 주석을 풀고 다시 빌드하세요. 파일 이름은 `main.js` 의 `IMAGES` 에서 바꿉니다.
+| `background.png` (jpg, webp, gif 가능) | 프로그램 배경 — 표가 반투명이라 살짝 비쳐 보임 |
+
+넣거나 바꾼 뒤 메뉴 [꾸미기 > 이미지·테마 다시 불러오기].
+
+표의 투명도와 배경 흐림은 `data/config.json` 의 `theme` 에서 바꿉니다.
+```json
+"theme": { "panelOpacity": 0.74, "blur": 6 }
+```
+- `panelOpacity`: 표 불투명도 (0.15 ~ 1, 낮을수록 배경이 잘 보임)
+- `blur`: 표 뒤 배경 흐림 정도 (0 ~ 30)
+
 ## 다른 PC로 옮기기
 exe 만 옮기면 기본 항목으로 시작합니다. 고친 항목과 설정까지 옮기려면 `data` 폴더를 같이 복사하세요.
 
@@ -46,11 +68,16 @@ npm start          # 실행
 npm run dist       # dist/nego_table.exe 생성
 ```
 
+- 프로그램 아이콘: `data/img/모람님.png` (정사각형 256×256 이상 권장, 없으면 빌드 실패)
+- 빌드할 때 `data/` 폴더(이미지 포함)가 exe 안에 기본값으로 들어갑니다
+
 ### 폴더 구조
 ```
 main.js       창 생성, 메뉴, 데이터 파일 읽기/쓰기, 이미지 저장
 preload.js    화면에서 쓸 기능 연결
-renderer/     화면 (index.html, style.css, app.js)
-data/         config.json(이름·저장 폴더), menu.json(카테고리 ↔ 파일), judge.json, loa.json …
+renderer/     화면 (index.html, style.css, app.js, fonts/)
+data/         config.json(이름·저장 폴더·테마), menu.json(카테고리 ↔ 파일), judge.json, loa.json …
+data/img/     꾸미기 이미지 (gif, 배경)
+data/img/모람님.png  프로그램 아이콘
 captures/     저장된 이미지
 ```

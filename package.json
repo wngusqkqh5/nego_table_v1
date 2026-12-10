@@ -1,7 +1,7 @@
 {
   "name": "nego_table",
-  "version": "1.0.0",
-  "description": "개인방송용 협상 테이블",
+  "version": "1.1.0",
+  "description": "개인방송용 협상 테이블 (혼자 쓰는 버전)",
   "author": "nego",
   "main": "main.js",
   "scripts": {
@@ -15,12 +15,34 @@
   "build": {
     "appId": "com.nego.table",
     "productName": "nego_table",
-    "directories": { "output": "dist" },
-    "files": ["main.js", "preload.js", "renderer/**/*"],
-    "extraResources": [{ "from": "data", "to": "default-data" }],
-    "win": {
-      "target": [{ "target": "portable", "arch": ["x64"] }]
+    "directories": {
+      "output": "dist"
     },
-    "portable": { "artifactName": "nego_table.exe" }
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "data/img/모람님.png"
+    ],
+    "extraResources": [
+      {
+        "from": "data",
+        "to": "default-data"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "data/img/모람님.png"
+    },
+    "portable": {
+      "artifactName": "nego_table.exe"
+    }
   }
 }
