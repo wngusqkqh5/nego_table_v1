@@ -1,10 +1,11 @@
 // 메인 프로세스: 창 생성, 메뉴, 데이터 파일 읽기/쓰기, 이미지 저장 (혼자 쓰는 버전 v1)
 const { app, BrowserWindow, ipcMain, shell, Menu, dialog } = require('electron');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const fs = require('fs');
 
 const ROOT = __dirname; // 앱 코드 위치 (exe 안에서는 읽기 전용)
-const ICON_FILE = path.join(ROOT, 'data', 'img', '모람님.png');
+const ICON_FILE = path.join(ROOT, 'data', 'img', 'icon', '모람님.png');
 
 // 데이터/캡처 폴더 위치
 // - npm start 로 실행: 프로젝트 폴더
@@ -22,11 +23,17 @@ const DEFAULT_SAVE_DIR = 'captures';
 // 화면에서 쓰는 이미지 (data/img 안)
 // [GIF 버튼] 확정 팝업 버튼 안 이모티콘 파일 이름. 다른 파일을 쓰려면 여기 이름만 바꾸면 됨
 // (버튼에 표시하는 코드는 renderer/app.js, renderer/index.html 의 [GIF 버튼] 부분에서 켜고 끔)
+// 경로는 data/img 기준
 const IMAGES = {
-  cancel: '때려쳐.gif',   // [취소] 버튼
-  confirm: '초우마이.gif', // [확정] 버튼
+  cancel: 'icon/때려쳐.gif',   // [취소] 버튼
+  confirm: 'icon/초우마이.gif', // [확정] 버튼
 };
-const BACKGROUND_FILES = ['background.png', 'background.jpg', 'background.jpeg', 'background.webp', 'background.gif'];
+// 로딩 화면 배경 (exe 를 열자마자 보이는 화면)
+const LOADING_IMAGE = 'back/로딩 배경.gif';
+const LOADING_MIN_MS = 1500; // 로딩 화면을 최소 이 시간(ms)만큼 보여줌
+// 메인 화면 배경 (선택). 앞에 있는 것부터 찾아서 처음 있는 걸 씀
+const BACKGROUND_FILES = ['png', 'jpg', 'jpeg', 'webp', 'gif']
+  .flatMap((ext) => [`back/background.${ext}`, `background.${ext}`]);
 
 let win = null;
 
@@ -70,10 +77,18 @@ function ensureDataDir() {
 // data/img 안의 이미지를 화면에 넘길 수 있게 data URL 로 읽기 (없으면 null)
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
 function imageDataUrl(file) {
-  const full = path.join(IMG_DIR, file);
+  // 예전 위치(data/img 바로 아래)에 둔 파일도 찾아줌
+  const candidates = [path.join(IMG_DIR, file), path.join(IMG_DIR, path.basename(file))];
+  const full = candidates.find((f) => fs.existsSync(f));
   const mime = MIME[path.extname(file).toLowerCase()];
-  if (!mime || !fs.existsSync(full)) return null;
+  if (!mime || !full) return null;
   return `data:${mime};base64,${fs.readFileSync(full).toString('base64')}`;
+}
+
+// 로딩 배경 파일 위치: exe 옆 data/img 에 있으면 그걸, 없으면(첫 실행) exe 안의 기본 파일
+function loadingImagePath() {
+  const candidates = [path.join(IMG_DIR, LOADING_IMAGE), path.join(DEFAULT_DATA_DIR, 'img', LOADING_IMAGE)];
+  return candidates.find((f) => fs.existsSync(f)) || null;
 }
 
 // ---------- 저장 ----------
@@ -130,8 +145,10 @@ async function chooseSaveDir() {
 
 // ---------- 창 / 메뉴 ----------
 function buildMenu() {
+  // 로딩 중에는 메뉴를 눌러도 무시
+  const send = (channel) => () => { if (appReady) win.webContents.send(channel); };
   const template = [
-    { label: '항목 변경', click: () => win.webContents.send('menu:editItems') },
+    { label: '항목 변경', click: send('menu:editItems') },
     {
       label: '저장 폴더',
       submenu: [
@@ -151,15 +168,18 @@ function buildMenu() {
       label: '꾸미기',
       submenu: [
         { label: '이미지 폴더 열기 (data/img)', click: () => { fs.mkdirSync(IMG_DIR, { recursive: true }); shell.openPath(IMG_DIR); } },
-        { label: '이미지·테마 다시 불러오기', click: () => win.webContents.send('app:reloadImages') },
+        { label: '이미지·테마 다시 불러오기', click: send('app:reloadImages') },
       ],
     },
   ];
+  template.push({ label: '정보', click: send('menu:about') });
   if (!app.isPackaged) {
     template.push({ label: '개발자 도구', click: () => win.webContents.toggleDevTools() });
   }
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
+
+let appReady = false; // 로딩이 끝나 메인 화면이 뜬 뒤에만 메뉴가 동작
 
 function createWindow() {
   win = new BrowserWindow({
@@ -168,6 +188,7 @@ function createWindow() {
     useContentSize: true,  // 메뉴바를 뺀 화면 크기 기준
     resizable: false,      // 창 크기 고정
     maximizable: false,
+    show: false,           // 로딩 화면이 그려진 뒤에 보여줌 (흰 화면 깜빡임 방지)
     title: 'nego_table',
     backgroundColor: '#efe2cc',
     icon: fs.existsSync(ICON_FILE) ? ICON_FILE : undefined,
@@ -181,7 +202,40 @@ function createWindow() {
   // 창이 다른 페이지로 넘어가거나 새 창을 여는 것 차단
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.loadFile(path.join(ROOT, 'renderer', 'index.html'));
+}
+
+// 1) 로딩 화면부터 띄움 (이 시점엔 아직 data 폴더를 건드리지 않음)
+function showLoading() {
+  const img = loadingImagePath();
+  const query = img ? { img: pathToFileURL(img).href } : {};
+  return new Promise((resolve) => {
+    win.once('ready-to-show', () => {
+      win.show();
+      resolve();
+    });
+    win.loadFile(path.join(ROOT, 'renderer', 'loading.html'), { query });
+  });
+}
+
+// 2) 로딩 화면이 보이는 동안 폴더 생성 등 준비 → 3) 메인 화면으로 전환
+async function startApp() {
+  createWindow();
+  await showLoading();
+  const startedAt = Date.now();
+
+  // 로딩 화면이 실제로 그려질 틈을 준 뒤 무거운 작업 시작
+  await new Promise((r) => setTimeout(r, 50));
+  try {
+    ensureDataDir();
+  } catch (err) {
+    console.error('[data] 준비 실패:', err);
+  }
+
+  const wait = LOADING_MIN_MS - (Date.now() - startedAt);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+
+  await win.loadFile(path.join(ROOT, 'renderer', 'index.html'));
+  appReady = true;
 }
 
 // ---------- IPC ----------
@@ -197,6 +251,8 @@ ipcMain.handle('data:load', () => {
   // exe 로 실행하면 아래쪽 이름은 고정(수정 불가)
   return { config: readConfig(), categories, locked: app.isPackaged };
 });
+
+ipcMain.handle('app:info', () => ({ name: 'nego_table', version: app.getVersion() }));
 
 // 꾸미기 이미지: 취소/확정 옆 gif, 배경 (없는 건 null)
 ipcMain.handle('images:load', () => {
@@ -243,8 +299,5 @@ ipcMain.handle('capture:save', async (event, { rect, name }) => {
   return { file };
 });
 
-app.whenReady().then(() => {
-  ensureDataDir();
-  createWindow();
-});
+app.whenReady().then(startApp);
 app.on('window-all-closed', () => app.quit());

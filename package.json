@@ -1,6 +1,6 @@
 {
   "name": "nego_table",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "개인방송용 협상 테이블 (혼자 쓰는 버전)",
   "author": "nego",
   "main": "main.js",
@@ -22,7 +22,7 @@
       "main.js",
       "preload.js",
       "renderer/**/*",
-      "data/img/모람님.png"
+      "data/img/icon/모람님.png"
     ],
     "extraResources": [
       {
@@ -39,7 +39,7 @@
           ]
         }
       ],
-      "icon": "data/img/모람님.png"
+      "icon": "data/img/icon/모람님.png"
     },
     "portable": {
       "artifactName": "nego_table.exe"

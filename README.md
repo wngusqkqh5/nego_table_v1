@@ -38,15 +38,17 @@
   - 지정한 폴더를 쓸 수 없으면(USB 분리 등) 기본 `captures` 폴더에 저장
 
 ## 꾸미기
-메뉴 [꾸미기 > 이미지 폴더 열기] 로 `data/img` 폴더를 열고 아래 이름으로 넣으면 됩니다. (없으면 그 자리는 비워둠)
+메뉴 [꾸미기 > 이미지 폴더 열기] 로 `data/img` 폴더를 열고 아래 위치에 넣으면 됩니다. (없으면 그 자리는 비워둠)
 
-| 파일 이름 | 위치 |
+| 파일 | 위치 |
 |---|---|
-| `때려쳐.gif` | 협상 확정 팝업의 [취소] 버튼 안 (마우스를 올리면 움직임) ※ |
-| `초우마이.gif` | 협상 확정 팝업의 [확정] 버튼 안 (마우스를 올리면 움직임) ※ |
+| `icon/모람님.png` | 프로그램 아이콘 (빌드할 때 exe 에 고정) |
+| `icon/때려쳐.gif` | 협상 확정 팝업의 [취소] 버튼 안 (마우스를 올리면 움직임) ※ |
+| `icon/초우마이.gif` | 협상 확정 팝업의 [확정] 버튼 안 (마우스를 올리면 움직임) ※ |
+| `back/로딩 배경.gif` | exe 를 열면 처음 보이는 로딩 화면 (오른쪽 아래에 출처 표시) |
+| `back/background.png` (jpg, webp, gif 가능) | 메인 화면 배경 — 표가 반투명이라 살짝 비쳐 보임 |
 
-※ 버튼 gif 는 코드에서 꺼져 있습니다. `renderer/index.html`, `renderer/app.js` 에서 `[GIF 버튼]` 으로 표시된 주석을 풀고 다시 빌드하세요. 파일 이름은 `main.js` 의 `IMAGES` 에서 바꿉니다.
-| `background.png` (jpg, webp, gif 가능) | 프로그램 배경 — 표가 반투명이라 살짝 비쳐 보임 |
+※ 버튼 gif 는 코드에서 꺼져 있을 수 있습니다. `renderer/index.html`, `renderer/app.js` 에서 `[GIF 버튼]` 으로 표시된 주석을 풀고 다시 빌드하세요. 파일 이름은 `main.js` 의 `IMAGES` 에서 바꿉니다.
 
 넣거나 바꾼 뒤 메뉴 [꾸미기 > 이미지·테마 다시 불러오기].
 
@@ -56,6 +58,18 @@
 ```
 - `panelOpacity`: 표 불투명도 (0.15 ~ 1, 낮을수록 배경이 잘 보임)
 - `blur`: 표 뒤 배경 흐림 정도 (0 ~ 30)
+
+## 로딩 화면과 출처
+- exe 를 열면 창이 먼저 뜨고 `로딩 배경.gif` 를 보여준 뒤, 그동안 폴더 생성 등 준비를 하고 메인 화면으로 바뀝니다.
+  (최소 1.5초 표시 — `main.js` 의 `LOADING_MIN_MS`)
+- 메뉴 [정보]: 이미지·글꼴 출처
+- 출처 문구는 `renderer/credits.js` 에서 수정합니다. (목록을 `[]` 로 비우면 그 부분이 팝업에서 빠짐)
+- 글꼴(주아, 고운돋움)은 SIL Open Font License 이며, 라이선스 파일은 `data/licenses` 에 함께 배포됩니다.
+
+| 이미지 | 출처 |
+|---|---|
+| 아이콘 · 이모티콘 (모람님, 때려쳐, 초우마이) | 메주 작가 |
+| 로딩 화면 | 봄파카 작가 |
 
 ## 다른 PC로 옮기기
 exe 만 옮기면 기본 항목으로 시작합니다. 고친 항목과 설정까지 옮기려면 `data` 폴더를 같이 복사하세요.
@@ -68,16 +82,16 @@ npm start          # 실행
 npm run dist       # dist/nego_table.exe 생성
 ```
 
-- 프로그램 아이콘: `data/img/모람님.png` (정사각형 256×256 이상 권장, 없으면 빌드 실패)
+- 프로그램 아이콘: `data/img/icon/모람님.png` (정사각형 256×256 이상 권장, 없으면 빌드 실패)
 - 빌드할 때 `data/` 폴더(이미지 포함)가 exe 안에 기본값으로 들어갑니다
 
 ### 폴더 구조
 ```
 main.js       창 생성, 메뉴, 데이터 파일 읽기/쓰기, 이미지 저장
 preload.js    화면에서 쓸 기능 연결
-renderer/     화면 (index.html, style.css, app.js, fonts/)
+renderer/     화면 (index.html, style.css, app.js, loading.html, credits.js, fonts/)
 data/         config.json(이름·저장 폴더·테마), menu.json(카테고리 ↔ 파일), judge.json, loa.json …
-data/img/     꾸미기 이미지 (gif, 배경)
-data/img/모람님.png  프로그램 아이콘
+data/img/icon/  아이콘, 이모티콘 (모람님.png 는 프로그램 아이콘)
+data/img/back/  로딩 배경, 메인 배경
 captures/     저장된 이미지
 ```

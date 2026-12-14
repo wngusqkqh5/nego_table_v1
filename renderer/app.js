@@ -14,6 +14,8 @@ const bridge = window.api || {
   onEditItems: () => {},
   onReloadImages: () => {},
   onToast: () => {},
+  onAbout: () => {},
+  getAppInfo: async () => ({ name: 'nego_table', version: '' }),
 };
 
 // ---------- 상태 ----------
@@ -57,6 +59,10 @@ async function init() {
   initEditor();
   bridge.onEditItems(openEditor);
   bridge.onToast(toast);
+  bridge.onAbout(openAbout);
+  $('#aboutModal').addEventListener('click', (e) => {
+    if (e.target.id === 'aboutModal' || e.target.closest('[data-close]')) closeAbout();
+  });
   bridge.onReloadImages(async () => {
     applyTheme((await bridge.loadData()).config.theme || {});
     await applyImages();
@@ -65,7 +71,7 @@ async function init() {
   await applyImages();
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closePicker(); cancelConfirm(); closeEditor(); }
+    if (e.key === 'Escape') { closePicker(); cancelConfirm(); closeEditor(); closeAbout(); }
   });
 
   render();
@@ -316,6 +322,49 @@ async function saveEditor() {
     console.error(err);
     toast('저장 실패: ' + err.message);
   }
+}
+
+// ---------- 정보 (출처) ----------
+async function openAbout() {
+  const info = await bridge.getAppInfo();
+  const credits = window.CREDITS || { images: [], fonts: [] };
+  $('#aboutName').textContent = info.name;
+  $('#aboutVersion').textContent = info.version ? `v${info.version}` : '';
+
+  const fill = (sel, rows, toParts) => {
+    const ul = $(sel);
+    ul.innerHTML = '';
+    rows.forEach((row) => {
+      const [title, detail, by] = toParts(row);
+      const li = document.createElement('li');
+      const left = document.createElement('div');
+      const t = document.createElement('b');
+      t.textContent = title;
+      left.append(t);
+      if (detail) {
+        const d = document.createElement('small');
+        d.textContent = detail;
+        left.append(d);
+      }
+      const right = document.createElement('span');
+      right.className = 'by';
+      right.textContent = by;
+      li.append(left, right);
+      ul.append(li);
+    });
+  };
+  const images = credits.images || [];
+  const fonts = credits.fonts || [];
+  fill('#aboutImages', images, (r) => [r.what, r.detail, r.by]);
+  fill('#aboutFonts', fonts, (r) => [r.name, r.detail, r.by]);
+  // 목록이 비어 있으면 제목도 숨김
+  $('#aboutImagesTitle').hidden = images.length === 0;
+  $('#aboutFontsTitle').hidden = fonts.length === 0;
+  $('#aboutModal').hidden = false;
+}
+
+function closeAbout() {
+  $('#aboutModal').hidden = true;
 }
 
 // ---------- 꾸미기 ----------

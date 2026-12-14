@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld('api', {
   onEditItems: (callback) => ipcRenderer.on('menu:editItems', () => callback()),
   onReloadImages: (callback) => ipcRenderer.on('app:reloadImages', () => callback()),
   onToast: (callback) => ipcRenderer.on('app:toast', (_e, msg) => callback(msg)),
+  onAbout: (callback) => ipcRenderer.on('menu:about', () => callback()),
+  getAppInfo: () => ipcRenderer.invoke('app:info'),
 });
